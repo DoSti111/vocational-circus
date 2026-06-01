@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+  <html lang="de">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>☕ Vocational Circus - School Survival Game</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+      * {
+        margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+}
+    body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+      background: #F5EFE0;
+      }
+    #root {
+            width: 100%;
+      min-height: 100vh;
+}
+  </style>
+    </head>
+    <body>
+      <div id="root"></div>
+
+      <script type="text/babel">
+        const { useState, useRef, useEffect } = React;
+
+    function VocationalCircusHub() {
+            const [gameState, setGameState] = useState('intro');
+      const [playerName, setPlayerName] = useState('');
+      const [nameInput, setNameInput] = useState('');
+      const [currentScreen, setCurrentScreen] = useState('hub');
+      const canvasRef = useRef(null);
+
+      const [upgrades, setUpgrades] = useState({
+        speed: 0,
+        answerSpeed: 0,
+        stressResistance: 0
+});
+
+      const [equipment, setEquipment] = useState({
+        shoes: 0,
+        shirt: 0,
+        cup: 0
+});
+
+      const [coffeeBeans, setCoffeeBeans] = useState(0);
+      const [runCoffeeBeans, setRunCoffeeBeans] = useState(0);
+      const [dienstjahre, setDienstjahre] = useState(0);
+
+      const getCost = (level) => 15 + (level * 5);
+
+      const getdienstjahrBonus = (year) => {
+        if (year === 0) return 1;
+        return 1 + (Math.pow(2, year - 1)) / 100;
+};
+
+      const dienstjahrBonus = getdienstjahrBonus(dienstjahre);
+      const dienstjahrPercent = dienstjahre === 0 ? 0 : Math.pow(2, dienstjahre - 1);
+
+      const gameRef = useRef({
+        player: { x: 190, y: 350, radius: 15, speed: 4 },
+        students: [],
+        boss: null,
+        stress: 0,
+        exp: 0,
+        level: 1,
+        answering: null,
+        answerProgress: 0,
+        joystick: { x: 0, y: 0 },
+        studentId: 0,
+        slowMotion: 0,
+        bossDefeated: false,
+        bossVictoryTimer: 0
+});
+
+      const handleNameSubmit = (e) => {
+        e.preventDefault();
+        if (nameInput.trim()) {
+          setPlayerName(nameInput.trim());
+          setGameState('hub');
+          setCurrentScreen('hub');
+}
+};
+
+      const startRun = () => {
+        const baseSpeed = 4;
+        const speedBonus = (1 + (upgrades.speed + equipment.shoes) * 0.01) * dienstjahrBonus;
+        const answerBonus = (1 + (upgrades.answerSpeed + equipment.cup) * 0.01) * dienstjahrBonus;
+
+        gameRef.current = {
+          player: { x: 190, y: 200, radius: 15, speed: baseSpeed * speedBonus },
+          students: [],
+          boss: null,
+          stress: 0,
+          exp: 0,
+          level: 1,
+          answering: null,
+          answerProgress: 0,
+          joystick: { x: 0, y: 0 },
+          studentId: 0,
+          slowMotion: 0,
+          bossDefeated: false,
+          bossVictoryTimer: 0,
+          answerBonus,
+          stressBonus: (1 + (upgrades.stressResistance + equipment.shirt) * 0.01) * dienstjahrBonus
+};
+        setGameState('playing');
+};
+
+      const doPrestigue = () => {
+        setDienstjahre(dienstjahre + 1);
+        setCoffeeBeans(0);
+        setGameState('hub');
+        setCurrentScreen('hub');
+};
+
+      const buyUpgrade = (type) => {
+        const currentLevel = upgrades[type];
+        const cost = getCost(currentLevel);
+
+        if (coffeeBeans >= cost) {
+          setCoffeeBeans(coffeeBeans - cost);
+          setUpgrades({
+            ...upgrades,
+            [type]: currentLevel + 1
+});
+}
+};
+
+      const buyEquipment = (type) => {
+        const currentLevel = equipment[type];
+        const cost = getCost(currentLevel);
+
+        if (coffeeBeans >= cost) {
+          setCoffeeBeans(coffeeBeans - cost);
+          setEquipment({
+            ...equipment,
+            [type]: currentLevel + 1
+});
+}
+};
+
+      useEffect(() => {
+        if (gameState !== 'playing') return;
+
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+
+        const ctx = canvas.getContext('2d');
+        const game = gameRef.current;
+        let animationId;
+        let spawnCounter = 0;
+
+        const handleMouseMove = (e) => {
+          const rect = canvas.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          const dx = x - game.player.x;
+          const dy = y - game.player.y;
+          const dist = Math.hypot(dx, dy);
+          game.joystick.x = dist > 0 ? (dx / dist) * 0.7 : 0;
+          game.joystick.y = dist > 0 ? (dy / dist) * 0.7 : 0;
+};
+
+        const handleTouchMove = (e) => {
+          const touch = e.touches[0];
+          const rect = canvas.getBoundingClientRect();
+          const x = touch.clientX - rect.left;
+          const y = touch.clientY - rect.top;
+          const dx = x - game.player.x;
+          const dy = y - game.player.y;
+          const dist = Math.hypot(dx, dy);
+          game.joystick.x = dist > 0 ? (dx / dist) * 0.7 : 0;
+          game.joystick.y = dist > 0 ? (dy / dist) * 0.7 : 0;
+};
+
+        canvas.addEventListener('mousemove', handleMouseMove);
+        canvas.addEventListener('touchmove', handleTouchMove);
+
+        const gameLoop = () => {
+          if (game.slowMotion > 0) {
+            game.slowMotion--;
+}
+
+          const speedMultiplier = game.slowMotion > 0 ? 0.5 : 1;
+
+          game.player.x += game.joystick.x * game.player.speed * speedMultiplier;
+          game.player.y += game.joystick.y * game.player.speed * speedMultiplier;
+          game.player.x = Math.max(20, Math.min(360, game.player.x));
+          game.player.y = Math.max(20, Math.min(480, game.player.y));
+
+          if (!game.boss && game.level >= 5 && Math.random() < 0.0005) {
+            game.boss = {
+              x: 190,
+              y: 80,
+              health: 3,
+              maxHealth: 3,
+              answerTime: 0,
+              maxAnswerTime: Math.max(80, 200 / game.answerBonus),
+              speed: 0.8,
+              type: 'techGuru'
+};
+}
+
+          if (game.boss && !game.bossDefeated) {
+            const dx = game.player.x - game.boss.x;
+            const dy = game.player.y - game.boss.y;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist > 5) {
+              game.boss.x += (dx / dist) * game.boss.speed * speedMultiplier;
+              game.boss.y += (dy / dist) * game.boss.speed * speedMultiplier;
+}
+
+            if (dist < 50) {
+              if (game.answering === null) {
+                game.answering = 'boss';
+}
+              if (game.answering === 'boss') {
+                game.boss.answerTime++;
+                game.answerProgress = game.boss.answerTime / game.boss.maxAnswerTime;
+                if (game.boss.answerTime >= game.boss.maxAnswerTime) {
+                  game.boss.health--;
+                  game.boss.answerTime = 0;
+                  game.answerProgress = 0;
+
+                  if (game.boss.health <= 0) {
+                    game.bossDefeated = true;
+                    game.bossVictoryTimer = 60;
+                    game.exp += 200;
+                    game.stress = Math.max(0, game.stress - 30 * game.stressBonus);
+}
+}
+}
+} else {
+              if (game.answering === 'boss') {
+                game.answering = null;
+                game.answerProgress = 0;
+}
+              game.stress = Math.min(100, game.stress + 0.15);
+}
+}
+
+          spawnCounter++;
+          const spawnRate = Math.max(25, 90 - game.level * 4);
+          if (spawnCounter > spawnRate) {
+            const types = ['normal', 'hard', 'phone', 'sleep', 'exam', 'clown'];
+            const weights = [3, 2, 2, 2, 2, 1];
+            const totalWeight = weights.reduce((a, b) => a + b, 0);
+            let random = Math.random() * totalWeight;
+            let type = 'normal';
+            for (let i = 0; i < types.length; i++) {
+              random -= weights[i];
+              if (random <= 0) {
+                type = types[i];
+                break;
+}
+}
+
+            const configs = {
+              normal: { speed: 1, maxAnswerTime: 100, color: '#8B7355' },
+              hard: { speed: 1.5, maxAnswerTime: 180, color: '#D4512F' },
+              phone: { speed: 2, maxAnswerTime: 120, color: '#6B5B95' },
+              sleep: { speed: 0, maxAnswerTime: 150, color: '#4A4A4A' },
+              exam: { speed: 2.5, maxAnswerTime: 80, color: '#FF6B6B' },
+              clown: { speed: 1.8, maxAnswerTime: 110, color: '#FFB84D' }
+};
+
+            const config = configs[type];
+            game.students.push({
+              id: game.studentId++,
+              x: Math.random() * 340 + 20,
+              y: Math.random() * 300 + 20,
+              type,
+              speed: config.speed,
+              maxAnswerTime: Math.max(50, config.maxAnswerTime / game.answerBonus),
+              answerTime: 0,
+              color: config.color
+});
+            spawnCounter = 0;
+}
+
+          game.students = game.students.filter(student => {
+            const dx = game.player.x - student.x;
+            const dy = game.player.y - student.y;
+            const dist = Math.hypot(dx, dy);
+
+            if (student.type === 'sleep') {
+              if (dist < 20) {
+                game.player.x -= (game.joystick.x * game.player.speed * speedMultiplier) * 1.5;
+                game.player.y -= (game.joystick.y * game.player.speed * speedMultiplier) * 1.5;
+                game.slowMotion = 30;
+}
+} else {
+              if (dist > 5) {
+                student.x += (dx / dist) * student.speed * speedMultiplier;
+                student.y += (dy / dist) * student.speed * speedMultiplier;
+}
+}
+
+            if (dist < 40) {
+              if (game.answering === null) {
+                game.answering = student.id;
+}
+              if (game.answering === student.id) {
+                student.answerTime++;
+                game.answerProgress = student.answerTime / student.maxAnswerTime;
+                if (student.answerTime >= student.maxAnswerTime) {
+                  let baseReward = 15;
+                  if (student.type === 'hard') baseReward = 25;
+                  else if (student.type === 'phone') baseReward = 20;
+                  else if (student.type === 'sleep') baseReward = 30;
+                  else if (student.type === 'exam') baseReward = 22;
+                  else if (student.type === 'clown') baseReward = 18;
+
+                  game.exp += baseReward;
+
+                  let stressReduction = 5;
+                  if (student.type === 'sleep') stressReduction = 10;
+                  else if (student.type === 'clown') stressReduction = 3;
+
+                  game.stress = Math.max(0, game.stress - stressReduction * game.stressBonus);
+
+                  if (game.exp >= game.level * 100) {
+                    game.exp = 0;
+                    game.level++;
+}
+                  game.answering = null;
+                  game.answerProgress = 0;
+                  return false;
+}
+}
+} else {
+              if (game.answering === student.id) {
+                game.answering = null;
+                game.answerProgress = 0;
+}
+
+              if (student.type === 'exam') {
+                game.stress = Math.min(100, game.stress + 0.1);
+} else {
+                game.stress = Math.min(100, game.stress + 0.05);
+}
+}
+
+            return true;
+});
+
+          if (game.students.length > 3) {
+            game.stress = Math.min(100, game.stress + 0.02);
+}
+
+          ctx.fillStyle = '#F5EFE0';
+          ctx.fillRect(0, 0, 380, 500);
+
+          ctx.strokeStyle = '#E8DFCE';
+          ctx.lineWidth = 0.5;
+          for (let i = 0; i <= 380; i += 40) {
+            ctx.beginPath();
+            ctx.moveTo(i, 0);
+            ctx.lineTo(i, 500);
+            ctx.stroke();
+}
+          for (let i = 0; i <= 500; i += 40) {
+            ctx.beginPath();
+            ctx.moveTo(0, i);
+            ctx.lineTo(380, i);
+            ctx.stroke();
+}
+
+          if (game.slowMotion > 0) {
+            ctx.fillStyle = 'rgba(75, 75, 75, 0.1)';
+            ctx.fillRect(0, 0, 380, 500);
+}
+
+          game.students.forEach(student => {
+            ctx.fillStyle = student.color;
+
+            if (student.type === 'sleep') {
+              ctx.fillRect(student.x - 12, student.y - 8, 24, 16);
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '10px sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('Z', student.x, student.y - 2);
+              ctx.fillText('Z', student.x, student.y + 6);
+} else {
+              ctx.beginPath();
+              ctx.arc(student.x, student.y, 8, 0, Math.PI * 2);
+              ctx.fill();
+}
+
+            if (game.answering === student.id && game.answerProgress > 0) {
+              ctx.fillStyle = '#D4AF37';
+              ctx.fillRect(student.x - 12, student.y - 20, 24 * game.answerProgress, 4);
+              ctx.strokeStyle = '#B8940F';
+              ctx.lineWidth = 0.5;
+              ctx.strokeRect(student.x - 12, student.y - 20, 24, 4);
+}
+});
+
+          if (game.boss) {
+            const bossSize = 16;
+            ctx.fillStyle = game.bossDefeated ? '#FFD700' : '#1F8F1F';
+            ctx.beginPath();
+            ctx.arc(game.boss.x, game.boss.y, bossSize, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#FFD700';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(game.boss.x, game.boss.y, bossSize, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('⚙️', game.boss.x, game.boss.y);
+
+            const healthBarWidth = 40;
+            ctx.fillStyle = '#F0F0F0';
+            ctx.fillRect(game.boss.x - healthBarWidth / 2, game.boss.y - 30, healthBarWidth, 6);
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 0.5;
+            ctx.strokeRect(game.boss.x - healthBarWidth / 2, game.boss.y - 30, healthBarWidth, 6);
+
+            const healthPercent = game.boss.health / game.boss.maxHealth;
+            ctx.fillStyle = '#FF4444';
+            ctx.fillRect(game.boss.x - healthBarWidth / 2, game.boss.y - 30, healthBarWidth * healthPercent, 6);
+
+            ctx.fillStyle = '#1F8F1F';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText('Technik-Guru', game.boss.x, game.boss.y + 28);
+
+            if (game.answering === 'boss' && game.answerProgress > 0) {
+              ctx.fillStyle = '#D4AF37';
+              ctx.fillRect(game.boss.x - 20, game.boss.y - 40, 40 * game.answerProgress, 5);
+              ctx.strokeStyle = '#B8940F';
+              ctx.lineWidth = 1;
+              ctx.strokeRect(game.boss.x - 20, game.boss.y - 40, 40, 5);
+}
+
+            if (game.bossDefeated && game.bossVictoryTimer > 0) {
+              game.bossVictoryTimer--;
+              const angle = (60 - game.bossVictoryTimer) * 0.1;
+              ctx.fillStyle = 'rgba(255, 215, 0, 0.7)';
+              ctx.font = 'bold 24px sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.save();
+              ctx.translate(game.boss.x, game.boss.y - 50);
+              ctx.rotate(angle);
+              ctx.fillText('✨', 0, 0);
+              ctx.restore();
+}
+}
+
+          ctx.fillStyle = game.slowMotion > 0 ? '#8B6F47' : '#2C3E50';
+          ctx.beginPath();
+          ctx.arc(game.player.x, game.player.y, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 8px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('P', game.player.x, game.player.y);
+
+          if (game.answering !== null) {
+            ctx.strokeStyle = 'rgba(212, 175, 55, 0.3)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(game.player.x, game.player.y, 40, 0, Math.PI * 2);
+            ctx.stroke();
+}
+
+          ctx.fillStyle = '#2C3E50';
+          ctx.font = 'bold 14px sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillText(`Level: ${game.level}`, 10, 10);
+          ctx.font = '12px sans-serif';
+          ctx.fillText(`EXP: ${game.exp}/${game.level * 100}`, 10, 30);
+          ctx.fillText(`Schüler: ${game.students.length}`, 10, 45);
+          if (game.boss) {
+            ctx.fillText(`Boss: ${game.boss.health}/${game.boss.maxHealth}`, 250, 45);
+}
+
+          ctx.fillStyle = '#E8DFCE';
+          ctx.fillRect(10, 60, 360, 16);
+          ctx.strokeStyle = '#8B7355';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(10, 60, 360, 16);
+
+          const stressColor = game.stress < 33 ? '#6B8E23' : game.stress < 66 ? '#DAA520' : '#D4512F';
+          ctx.fillStyle = stressColor;
+          ctx.fillRect(10, 60, (360 * game.stress) / 100, 16);
+
+          ctx.fillStyle = '#2C3E50';
+          ctx.font = 'bold 12px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`Stress: ${Math.round(game.stress)}%`, 190, 67);
+
+          if (game.stress >= 100) {
+            const beanReward = Math.round(game.level * 5);
+            setRunCoffeeBeans(beanReward);
+            setCoffeeBeans(coffeeBeans + beanReward);
+            setGameState('burnout');
+}
+
+          animationId = requestAnimationFrame(gameLoop);
+};
+
+        gameLoop();
+
+        return () => {
+          cancelAnimationFrame(animationId);
+          canvas.removeEventListener('mousemove', handleMouseMove);
+          canvas.removeEventListener('touchmove', handleTouchMove);
+};
+}, [gameState, upgrades, equipment, coffeeBeans, dienstjahre]);
+
+      if (gameState === 'intro') {
+        return (
+                    <div style={{ 
+                      padding: '2rem 1rem', 
+                      textAlign: 'center',
+                      background: '#F5EFE0',
+                      minHeight: '100vh',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'center'
+          }}>
+                      <div style={{
+                        background: '#FFFFFF',
+                        border: '2px solid #8B7355',
+                        padding: '2rem',
+                        borderRadius: '8px',
+                        marginBottom: '1.5rem'
+          }}>
+                        <h1 style={{ color: '#2C3E50', fontSize: '24px', marginBottom: '1rem' }}>
+                          ☕ VOCATIONAL CIRCUS
+                        </h1>
+                        <p style={{ color: '#555', marginBottom: '1.5rem', lineHeight: '1.6' }}>
+                          Professional Academy of School Survival
+              </p>
+              <p style={{ color: '#888', marginBottom: '2rem', fontSize: '14px' }}>
+                "Sie haben bestanden. Die Schüler wahrscheinlich nicht."
+              </p>
+            </div>
+
+            <form onSubmit={handleNameSubmit} style={{ marginBottom: '1rem' }}>
+                        <input
+                          type="text"
+                          value={nameInput}
+                          onChange={(e) => setNameInput(e.target.value)}
+                          placeholder="Gib deinen Namen ein..."
+                          maxLength="20"
+                          style={{
+                  width: '100%',
+                                      padding: '12px',
+                                      fontSize: '16px',
+                                      border: '1px solid #8B7355',
+                                      borderRadius: '4px',
+                                      marginBottom: '1rem',
+                                      boxSizing: 'border-box'
+                    }}
+              />
+                              <button
+                                type="submit"
+                                style={{
+                  width: '100%',
+                                      padding: '12px',
+                                      fontSize: '16px',
+                                      background: '#8B7355',
+                                      color: '#FFFFFF',
+                                      border: 'none',
+                                      borderRadius: '4px',
+                                      cursor: 'pointer',
+                                      fontWeight: 'bold'
+                    }}
+              >
+                Schuljahr starten
+              </button>
+            </form>
+          </div>
+        );
+      }
+
+      if (gameState === 'hub') {
+        return (
+                    <div style={{
+                      padding: '1rem',
+                      background: '#F5EFE0',
+                      minHeight: '100vh'
+          }}>
+                      <div style={{ marginBottom: '1.5rem', textAlign: 'center' }}>
+                        <h1 style={{ color: '#2C3E50', fontSize: '22px', margin: '0.5rem 0' }}>
+                          🏫 Klassenzimmer
+                        </h1>
+                        <p style={{ color: '#8B7355', margin: '0.5rem 0', fontSize: '14px' }}>
+                          Professor {playerName}
+                        </p>
+          {dienstjahre > 0 && (
+                          <div style={{
+                            background: '#FFD700',
+                            color: '#654321',
+                            padding: '0.75rem 1rem',
+                            borderRadius: '4px',
+                            marginTop: '0.5rem',
+                            fontWeight: 'bold',
+                            fontSize: '14px'
+          }}>
+                            ⭐ Dienstjahr {dienstjahre} · +{dienstjahrPercent}% auf ALLES
+                          </div>
+                        )}
+            </div>
+
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      gap: '12px',
+                      marginBottom: '1.5rem'
+        }}>
+                      <div style={{
+                        background: '#FFFFFF',
+                        border: '2px solid #D4AF37',
+                        padding: '1rem',
+                        borderRadius: '8px',
+                        textAlign: 'center',
+                        cursor: 'pointer'
+        }} onClick={() => setCurrentScreen('coffee')}>
+                        <div style={{ fontSize: '24px', marginBottom: '0.5rem' }}>☕</div>
+                        <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#2C3E50' }}>Kaffeemaschine</div>
+                        <div style={{ fontSize: '12px', color: '#8B7355', marginTop: '0.5rem' }}>Upgrades</div>
+                      </div>
+
+                      <div style={{
+                        background: '#FFFFFF',
+                        border: '2px solid #8B7355',
+                        padding: '1rem',
+                        borderRadius: '8px',
+                        textAlign: 'center',
+                        cursor: 'pointer'
+        }} onClick={() => setCurrentScreen('equipment')}>
+                        <div style={{ fontSize: '24px', marginBottom: '0.5rem' }}>👔</div>
+                        <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#2C3E50' }}>Umkleide</div>
+                        <div style={{ fontSize: '12px', color: '#8B7355', marginTop: '0.5rem' }}>Ausrüstung</div>
+                      </div>
+                    </div>
+
+                    <div style={{
+                      background: '#FFFFFF',
+                      border: '1px solid #E8DFCE',
+                      padding: '1rem',
+                      borderRadius: '8px',
+                      marginBottom: '1.5rem',
+                      textAlign: 'center'
+        }}>
+                      <div style={{ fontSize: '14px', color: '#8B7355', marginBottom: '0.5rem' }}>Kaffeebohnen</div>
+                      <div style={{ fontSize: '28px', fontWeight: 'bold', color: '#D4AF37' }}>
+                        ☕ {coffeeBeans}
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={startRun}
+                      style={{
+                        width: '100%',
+                        padding: '16px',
+                        fontSize: '18px',
+                        background: '#6B8E23',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: '4px',
+                        cursor: 'pointer',
+                        fontWeight: 'bold',
+                        marginBottom: '1rem'
+        }}
+                    >
+                      🚪 Unterricht starten
+                    </button>
+
+                    <div style={{
+                      background: '#FFF9E6',
+                      border: '1px solid #D4AF37',
+                      padding: '1rem',
+                      borderRadius: '8px',
+                      fontSize: '12px',
+                      color: '#555',
+                      lineHeight: '1.6'
+        }}>
+                      <strong>💡 Game Features:</strong><br/>
+                      6 Schülertypen · Boss ab Level 5<br/>
+        {dienstjahre === 0 && '👉 Mach Burnouts für exponentielle Power-Ups!'}
+{dienstjahre > 0 && `✨ Du wächst exponentiell! (Jahr ${dienstjahre})`}
+            </div>
+
+              {currentScreen === 'coffee' && (
+                            <div style={{
+                              position: 'fixed',
+                              top: 0,
+                              left: 0,
+                              width: '100%',
+                              height: '100%',
+                              background: 'rgba(0,0,0,0.5)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              zIndex: 1000
+              }} onClick={() => setCurrentScreen('hub')}>
+                              <div style={{
+                                background: '#FFFFFF',
+                                borderRadius: '8px',
+                                padding: '2rem',
+                                maxWidth: '340px',
+                                width: '90%'
+              }} onClick={(e) => e.stopPropagation()}>
+                                <h2 style={{ color: '#2C3E50', marginBottom: '1.5rem', textAlign: 'center' }}>
+                                  ☕ Kaffeemaschine
+                                </h2>
+
+                                <div style={{ marginBottom: '1.5rem' }}>
+              {[
+{ key: 'speed', label: '⚡ Geschwindigkeit', desc: '+1% pro Level' },
+              { key: 'answerSpeed', label: '🏃 Antwort-Tempo', desc: '+1% pro Level' },
+{ key: 'stressResistance', label: '🛡️ Stressresistenz', desc: '+1% pro Level' }
+                    ].map(upgrade => {
+                        const level = upgrades[upgrade.key];
+                        const cost = getCost(level);
+                      return (
+                                                <div key={upgrade.key} style={{
+                                                  background: '#F5EFE0',
+                                                  padding: '0.75rem',
+                                                  borderRadius: '4px',
+                                                  marginBottom: '0.75rem',
+                                                  display: 'flex',
+                                                  justifyContent: 'space-between',
+                                                  alignItems: 'center'
+                        }}>
+                                                  <div>
+                                                    <div style={{ fontWeight: 'bold', fontSize: '13px', color: '#2C3E50' }}>
+                        {upgrade.label}
+                                                    </div>
+                                                    <div style={{ fontSize: '11px', color: '#8B7355' }}>
+                                                      Level {level} · {upgrade.desc}
+                            </div>
+                                                  </div>
+                                                  <button
+                                                    onClick={() => buyUpgrade(upgrade.key)}
+                                                    disabled={coffeeBeans < cost}
+                                                    style={{
+                                                      padding: '0.5rem 1rem',
+                                                      fontSize: '12px',
+                                                      background: coffeeBeans >= cost ? '#D4AF37' : '#CCC',
+                                                      color: coffeeBeans >= cost ? '#2C3E50' : '#999',
+                                                      border: 'none',
+                                                      borderRadius: '4px',
+                                                      cursor: coffeeBeans >= cost ? 'pointer' : 'not-allowed',
+                                                      fontWeight: 'bold',
+                                                      whiteSpace: 'nowrap'
+                        }}
+                                                  >
+                                                    ☕ {cost}
+                                                  </button>
+                                                </div>
+                                              );
+                                                                      })}
+                  </div>
+
+                                      <button
+                                        onClick={() => setCurrentScreen('hub')}
+                                        style={{
+                                          width: '100%',
+                                          padding: '12px',
+                                          fontSize: '14px',
+                                          background: '#8B7355',
+                                          color: '#FFFFFF',
+                                          border: 'none',
+                                          borderRadius: '4px',
+                                          cursor: 'pointer',
+                                          fontWeight: 'bold'
+                    }}
+                                      >
+                                        Zurück
+                  </button>
+                                    </div>
+                                  </div>
+                                )}
+
+                    {currentScreen === 'equipment' && (
+                                  <div style={{
+                                    position: 'fixed',
+                                    top: 0,
+                                    left: 0,
+                                    width: '100%',
+                                    height: '100%',
+                                    background: 'rgba(0,0,0,0.5)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    zIndex: 1000
+                    }} onClick={() => setCurrentScreen('hub')}>
+                                    <div style={{
+                                      background: '#FFFFFF',
+                                      borderRadius: '8px',
+                                      padding: '2rem',
+                                      maxWidth: '340px',
+                                      width: '90%'
+                    }} onClick={(e) => e.stopPropagation()}>
+                                      <h2 style={{ color: '#2C3E50', marginBottom: '1.5rem', textAlign: 'center' }}>
+                                        👔 Umkleide
+                                      </h2>
+
+                                      <div style={{ marginBottom: '1.5rem' }}>
+                    {[
+{ key: 'shoes', label: '👟 Schuhe', bonus: '+Geschwindigkeit +1%' },
+                    { key: 'shirt', label: '👔 Hemd', bonus: '+Stressresistenz +1%' },
+{ key: 'cup', label: '☕ Kaffeebecher', bonus: '+Antwort-Tempo +1%' }
+                    ].map(item => {
+                        const level = equipment[item.key];
+                        const cost = getCost(level);
+                      return (
+                                                <div key={item.key} style={{
+                                                  background: '#F5EFE0',
+                                                  padding: '0.75rem',
+                                                  borderRadius: '4px',
+                                                  marginBottom: '0.75rem',
+                                                  display: 'flex',
+                                                  justifyContent: 'space-between',
+                                                  alignItems: 'center'
+                        }}>
+                                                  <div>
+                                                    <div style={{ fontWeight: 'bold', fontSize: '13px', color: '#2C3E50' }}>
+                        {item.label}
+                                                    </div>
+                                                    <div style={{ fontSize: '11px', color: '#8B7355' }}>
+                        {item.bonus} · Level {level}
+                                                    </div>
+                                                  </div>
+                                                  <button
+                                                    onClick={() => buyEquipment(item.key)}
+                                                    disabled={coffeeBeans < cost}
+                                                    style={{
+                                                      padding: '0.5rem 1rem',
+                                                      fontSize: '12px',
+                                                      background: coffeeBeans >= cost ? '#8B5A3C' : '#CCC',
+                                                      color: '#FFFFFF',
+                                                      border: 'none',
+                                                      borderRadius: '4px',
+                                                      cursor: coffeeBeans >= cost ? 'pointer' : 'not-allowed',
+                                                      fontWeight: 'bold',
+                                                      whiteSpace: 'nowrap'
+                        }}
+                                                  >
+                                                    ☕ {cost}
+                                                  </button>
+                                                </div>
+                                              );
+})}
+                  </div>
+
+                  <button
+                    onClick={() => setCurrentScreen('hub')}
+                    style={{
+                      width: '100%',
+                      padding: '12px',
+                      fontSize: '14px',
+                      background: '#8B7355',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: '4px',
+                      cursor: 'pointer',
+                      fontWeight: 'bold'
+}}
+                  >
+                    Zurück
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+}
+
+      if (gameState === 'burnout') {
+        const game = gameRef.current;
+        const nextYearBonus = Math.pow(2, dienstjahre);
+        return (
+          <div style={{
+            padding: '2rem 1rem',
+            textAlign: 'center',
+            background: '#F5EFE0',
+            minHeight: '100vh',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center'
+}}>
+            <div style={{
+              background: '#FFFFFF',
+              border: '2px solid #D4512F',
+              padding: '2rem',
+              borderRadius: '8px',
+              marginBottom: '1.5rem'
+}}>
+              <h1 style={{ color: '#D4512F', fontSize: '24px', marginBottom: '1rem' }}>
+                🔥 BURNOUT
+              </h1>
+              <p style={{ color: '#555', marginBottom: '1rem', lineHeight: '1.6' }}>
+                Professor {playerName} sitzt erschöpft am Pult...
+              </p>
+
+              <div style={{
+                background: '#F0F0F0',
+                padding: '1rem',
+                borderRadius: '4px',
+                marginBottom: '1.5rem'
+}}>
+                <p style={{ color: '#555', margin: '0.5rem 0' }}>
+                  Level erreicht: <strong>{game.level}</strong>
+                </p>
+                <p style={{ color: '#555', margin: '0.5rem 0' }}>
+                  Schüler beantwortet: <strong>{Math.round(game.exp / 15)}</strong>
+                </p>
+                <p style={{ color: '#D4AF37', margin: '0.5rem 0', fontSize: '16px', fontWeight: 'bold' }}>
+                  +☕ {runCoffeeBeans} Kaffeebohnen
+                </p>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <button
+                  onClick={() => setGameState('hub')}
+                  style={{
+                    padding: '12px',
+                    fontSize: '14px',
+                    background: '#8B7355',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: '4px',
+                    cursor: 'pointer',
+                    fontWeight: 'bold'
+}}
+                >
+                  Nächster Run
+                </button>
+
+                <button
+                  onClick={() => setCurrentScreen('prestige')}
+                  style={{
+                    padding: '12px',
+                    fontSize: '14px',
+                    background: '#FFD700',
+                    color: '#654321',
+                    border: '2px solid #B8860B',
+                    borderRadius: '4px',
+                    cursor: 'pointer',
+                    fontWeight: 'bold'
+}}
+                >
+                  ⭐ Schuljahr beenden
+                </button>
+              </div>
+            </div>
+
+{currentScreen === 'prestige' && (
+              <div style={{
+                position: 'fixed',
+                top: 0,
+                left: 0,
+                width: '100%',
+                height: '100%',
+                background: 'rgba(0,0,0,0.7)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 1000
+}}>
+                <div style={{
+                  background: 'linear-gradient(135deg, #FFD700 0%, #FFA500 100%)',
+                  borderRadius: '8px',
+                  padding: '2rem',
+                  maxWidth: '340px',
+                  width: '90%',
+                  border: '3px solid #FFD700'
+}}>
+                  <h2 style={{ color: '#654321', marginBottom: '1rem', textAlign: 'center', fontSize: '24px' }}>
+                    ⭐ SCHULJAHR BEENDEN
+                  </h2>
+
+                  <div style={{
+                    background: 'rgba(255,255,255,0.9)',
+                    padding: '1.5rem',
+                    borderRadius: '8px',
+                    marginBottom: '1.5rem',
+                    textAlign: 'center'
+}}>
+                    <p style={{ color: '#333', margin: '0.5rem 0', fontSize: '14px' }}>
+                      Du wirst zu
+                    </p>
+                    <p style={{ color: '#FFD700', margin: '1rem 0', fontSize: '28px', fontWeight: 'bold' }}>
+                      Dienstjahr {dienstjahre + 1}
+                    </p>
+                    <p style={{ color: '#333', margin: '0.5rem 0', fontSize: '16px', fontWeight: 'bold' }}>
+                      +{nextYearBonus}% auf ALLES
+                    </p>
+                    <div style={{
+                      background: '#E8F0F7',
+                      padding: '1rem',
+                      borderRadius: '4px',
+                      marginTop: '1rem',
+                      fontSize: '12px',
+                      color: '#333'
+}}>
+                      ✅ Upgrades bleiben<br/>
+                      ✅ Ausrüstung bleibt<br/>
+                      ✅ Kaffeebohnen reset<br/>
+                      <strong>✅ Alle Stats +{nextYearBonus}%</strong>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                    <button
+                      onClick={() => setCurrentScreen('hub')}
+                      style={{
+                        padding: '12px',
+                        fontSize: '14px',
+                        background: '#999',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: '4px',
+                        cursor: 'pointer',
+                        fontWeight: 'bold'
+}}
+                    >
+                      Abbrechen
+                    </button>
+
+                    <button
+                      onClick={doPrestigue}
+                      style={{
+                        padding: '12px',
+                        fontSize: '14px',
+                        background: '#FFD700',
+                        color: '#654321',
+                        border: 'none',
+                        borderRadius: '4px',
+                        cursor: 'pointer',
+                        fontWeight: 'bold'
+}}
+                    >
+                      ⭐ Bestätigen
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+}
+
+      return (
+        <div style={{ background: '#F5EFE0', padding: '10px', minHeight: '100vh' }}>
+          <canvas
+            ref={canvasRef}
+            width={380}
+            height={500}
+            style={{
+              border: '2px solid #8B7355',
+              borderRadius: '4px',
+              background: '#F5EFE0',
+              display: 'block',
+              margin: '0 auto',
+              touchAction: 'none'
+}}
+          />
+          <button
+            onClick={() => setGameState('hub')}
+            style={{
+              width: '100%',
+              padding: '10px',
+              marginTop: '10px',
+              fontSize: '14px',
+              background: '#8B7355',
+              color: '#FFFFFF',
+              border: 'none',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              fontWeight: 'bold'
+}}
+          >
+            Unterricht beenden (zurück zur Schule)
+          </button>
+        </div>
+      );
+}
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<VocationalCircusHub />);
+  </script>
+</body>
+</html>
